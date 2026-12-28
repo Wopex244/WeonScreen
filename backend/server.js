@@ -33,19 +33,32 @@ const allowedOrigins = [
     process.env.CLIENT_ORIGIN || 'http://localhost:5173',
     'http://localhost:4173',   // vite preview
     'http://localhost:3001',   // same-origin when served statically
-];
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : null,
+].filter(Boolean);
 
-app.use(cors({
-    origin: (origin, callback) => {
-        // Allow requests with no origin (curl, Postman, same-origin)
-        if (!origin || allowedOrigins.includes(origin)) {
-            callback(null, true);
-        } else {
+app.use((req, res, next) => {
+    const requestHost = req.headers.host;
+    cors({
+        origin: (origin, callback) => {
+            // Allow requests with no origin (curl, Postman, same-origin GET)
+            if (!origin || allowedOrigins.includes(origin)) {
+                return callback(null, true);
+            }
+            // Allow same-origin requests on any deployment domain (e.g. Vercel preview/custom domains)
+            try {
+                const originHost = new URL(origin).host;
+                if (requestHost && originHost === requestHost) {
+                    return callback(null, true);
+                }
+            } catch (_) {
+                // Invalid origin URL
+            }
             callback(new Error(`CORS: Origin ${origin} not allowed`));
-        }
-    },
-    credentials: true,
-}));
+        },
+        credentials: true,
+    })(req, res, next);
+});
 
 // ── Body parsing ──────────────────────────────────────────────────────────────
 app.use(express.json());

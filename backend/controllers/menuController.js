@@ -53,11 +53,24 @@ async function getAll(req, res, next) {
     }
 }
 
-/** POST /api/menu — Admin */
+/** POST /api/menu — Admin (creates or updates existing entry for that date) */
 async function create(req, res, next) {
     try {
         const { date, soup, main_course, side_dish, dessert } = req.body;
-        const row = await Menu.create({ date, soup, main_course, side_dish, dessert });
+        const targetDate = new Date(date);
+        // Check if an entry already exists for this date (exact or within same local/UTC day)
+        const rangeStart = new Date(targetDate.getTime() - 6 * 60 * 60 * 1000);
+        const rangeEnd = new Date(targetDate.getTime() + 18 * 60 * 60 * 1000);
+        const existing = await Menu.findOne({ date: { $gte: rangeStart, $lte: rangeEnd } });
+        if (existing) {
+            existing.soup = soup ?? null;
+            existing.main_course = main_course ?? null;
+            existing.side_dish = side_dish ?? null;
+            existing.dessert = dessert ?? null;
+            await existing.save();
+            return res.json(existing);
+        }
+        const row = await Menu.create({ date: targetDate, soup, main_course, side_dish, dessert });
         res.status(201).json(row);
     } catch (err) {
         next(err);
